@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedInAs(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId} {
+      allow read, create, update: if signedInAs(userId);
+      allow delete: if signedInAs(userId);
+
+      match /learningData/{recordId} {
+        allow read: if signedInAs(userId);
+        allow create, update: if signedInAs(userId)
+          && request.resource.data.ownerUid == userId;
+        allow delete: if signedInAs(userId);
+      }
+
+      match /studyPlans/{planId} {
+        allow read, write: if signedInAs(userId);
+      }
+
+      // Each learner may manage only their own browser/device push registrations.
+      match /pushInstallations/{installationId} {
+        allow read, delete: if signedInAs(userId);
+        allow create, update: if signedInAs(userId)
+          && request.resource.data.keys().hasOnly(['fid', 'platform', 'updatedAt'])
+          && request.resource.data.fid is string
+          && request.resource.data.fid.size() <= 256
+          && request.resource.data.platform == 'web'
+          && request.resource.data.updatedAt is string;
+      }
+    }
+
+    // Usage counters are server-managed with Firebase Admin only.
+    match /aiUsage/{usageId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
